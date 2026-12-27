@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 
 export async function GET() {
-  const data = await prisma.test.findMany();
+  const data = await prisma.user.findMany();
   return Response.json(data);
 }

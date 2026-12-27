@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clerk → Neon DB Review — chatgptclone</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --good-bg: #ecfdf5;
+      --good-fg: #047857;
+      --good-border: #a7f3d0;
+      --warn-bg: #fffbeb;
+      --warn-fg: #b45309;
+      --warn-border: #fde68a;
+      --bad-bg: #fef2f2;
+      --bad-fg: #b91c1c;
+      --bad-border: #fecaca;
+      --info-bg: #eff6ff;
+      --info-fg: #1d4ed8;
+      --info-border: #bfdbfe;
+      --code-bg: #0f172a;
+      --code-fg: #e2e8f0;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --radius: 12px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-muted: #1e293b;
+        --border: #263348;
+        --text: #e2e8f0;
+        --text-muted: #94a3b8;
+        --accent: #60a5fa;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+        --good-bg: rgba(16, 185, 129, 0.14);
+        --good-fg: #6ee7b7;
+        --good-border: rgba(16, 185, 129, 0.35);
+        --warn-bg: rgba(245, 158, 11, 0.14);
+        --warn-fg: #fcd34d;
+        --warn-border: rgba(245, 158, 11, 0.35);
+        --bad-bg: rgba(239, 68, 68, 0.14);
+        --bad-fg: #fca5a5;
+        --bad-border: rgba(239, 68, 68, 0.35);
+        --info-bg: rgba(59, 130, 246, 0.14);
+        --info-fg: #93c5fd;
+        --info-border: rgba(59, 130, 246, 0.35);
+        --code-bg: #020617;
+        --code-fg: #e2e8f0;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-muted: #1e293b;
+      --border: #263348;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --accent: #60a5fa;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --good-bg: rgba(16, 185, 129, 0.14);
+      --good-fg: #6ee7b7;
+      --good-border: rgba(16, 185, 129, 0.35);
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --warn-fg: #fcd34d;
+      --warn-border: rgba(245, 158, 11, 0.35);
+      --bad-bg: rgba(239, 68, 68, 0.14);
+      --bad-fg: #fca5a5;
+      --bad-border: rgba(239, 68, 68, 0.35);
+      --info-bg: rgba(59, 130, 246, 0.14);
+      --info-fg: #93c5fd;
+      --info-border: rgba(59, 130, 246, 0.35);
+      --code-bg: #020617;
+      --code-fg: #e2e8f0;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 36px 20px 64px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .eyebrow {
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.9rem;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 8px 0 0;
+      color: var(--text-muted);
+      font-size: 0.96rem;
+    }
+
+    .theme-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .theme-btn:hover {
+      background: var(--surface-muted);
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .stat-value {
+      margin-top: 6px;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .stat-sub {
+      margin-top: 2px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 1.2rem;
+      letter-spacing: -0.01em;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 1rem;
+    }
+
+    p { margin: 0 0 10px; }
+
+    .callout {
+      border-radius: 10px;
+      padding: 12px 15px;
+      font-size: 0.92rem;
+      margin: 12px 0 16px;
+      border: 1px solid;
+    }
+
+    .callout strong { font-weight: 650; }
+    .callout-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-fg); }
+    .callout-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-fg); }
+    .callout-good { background: var(--good-bg); border-color: var(--good-border); color: var(--good-fg); }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    th {
+      background: var(--surface-muted);
+      font-size: 0.78rem;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.85em;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 1px 6px;
+    }
+
+    .code-block {
+      position: relative;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 10px 0 14px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84rem;
+      line-height: 1.55;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    .code-block pre { margin: 0; }
+
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.2); }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 650;
+      white-space: nowrap;
+      border: 1px solid;
+    }
+
+    .badge-good { background: var(--good-bg); color: var(--good-fg); border-color: var(--good-border); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-border); }
+    .badge-bad  { background: var(--bad-bg); color: var(--bad-fg); border-color: var(--bad-border); }
+    .badge-info { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-border); }
+
+    .flow-wrap {
+      overflow-x: auto;
+      padding: 8px 0;
+    }
+
+    .flow-svg {
+      display: block;
+      width: 100%;
+      min-width: 720px;
+      height: auto;
+    }
+
+    ul.findings {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+
+    ul.findings li {
+      margin-bottom: 10px;
+    }
+
+    .checklist {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .checklist li {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 8px;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+
+    .checklist label {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .checklist input[type="checkbox"] {
+      margin-top: 4px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .checklist li.checked {
+      opacity: 0.62;
+      background: var(--surface-muted);
+    }
+
+    .checklist li.checked .check-text {
+      text-decoration: line-through;
+    }
+
+    .progress-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      overflow: hidden;
+      margin: 8px 0 16px;
+      border: 1px solid var(--border);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+
+    .progress-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .reset-btn {
+      background: transparent;
+      border: none;
+      color: var(--accent);
+      font-size: 0.82rem;
+      cursor: pointer;
+      padding: 0;
+      text-decoration: underline;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .mini-card {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .mini-card h4 {
+      margin: 0 0 6px;
+      font-size: 0.88rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .mini-card ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.88rem;
+    }
+
+    .mini-card li { margin-bottom: 4px; }
+
+    footer {
+      margin-top: 28px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+    }
+
+    @media (max-width: 600px) {
+      .container { padding: 20px 14px 48px; }
+      .card { padding: 16px; }
+      h1 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="eyebrow">chatgptclone • Static Code Review</div>
+        <h1>Clerk → Neon DB Review</h1>
+        <p class="subtitle">Verified walkthrough of <code>onboard.ts</code>, Next.js layouts, <code>proxy.ts</code>, Prisma 7 schema, and <code>.env</code> setup.</p>
+      </div>
+      <button class="theme-btn" id="themeToggle" type="button">Toggle theme</button>
+    </header>
+
+    <div class="summary-grid">
+      <div class="stat">
+        <div class="stat-label">TypeScript</div>
+        <div class="stat-value" style="color: var(--good-fg);">0 errors</div>
+        <div class="stat-sub"><code>npx tsc --noEmit</code> passed</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">ESLint (Full Repo)</div>
+        <div class="stat-value" style="color: var(--warn-fg);">2 errors, 4 warnings</div>
+        <div class="stat-sub">Errors are in UI/hook files, not auth</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Prisma Schema</div>
+        <div class="stat-value" style="color: var(--good-fg);">In sync</div>
+        <div class="stat-sub">Matches initial SQL migration 1:1</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Review Mode</div>
+        <div class="stat-value" style="color: var(--info-fg);">Static only</div>
+        <div class="stat-sub">No live Neon DB query executed</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Status Overview</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Area</th>
+              <th>File</th>
+              <th>Status</th>
+              <th>Summary</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Onboarding helper</td>
+              <td><code>features/auth/function/onboard.ts:1–33</code></td>
+              <td><span class="badge badge-warn">Needs tweaks</span></td>
+              <td>Works, with 5 practical improvements to tighten up</td>
+            </tr>
+            <tr>
+              <td>Global layout</td>
+              <td><code>app/layout.tsx:37–48</code></td>
+              <td><span class="badge badge-good">Good</span></td>
+              <td><code>ClerkProvider</code> wraps <code>QueryProvider</code> and <code>ThemeProvider</code> cleanly</td>
+            </tr>
+            <tr>
+              <td>Protected group layout</td>
+              <td><code>app/(root)/layout.tsx:5–12</code></td>
+              <td><span class="badge badge-good">Good</span></td>
+              <td>Calls <code>auth.protect()</code> and <code>onBoard()</code> before rendering children</td>
+            </tr>
+            <tr>
+              <td>Home page</td>
+              <td><code>app/(root)/page.tsx:1–16</code></td>
+              <td><span class="badge badge-warn">Minor warning</span></td>
+              <td>Unused <code>Image</code> import on line 1</td>
+            </tr>
+            <tr>
+              <td>Auth pages</td>
+              <td><code>app/auth/sign-in/[[...rest]]/page.tsx</code><br /><code>app/auth/sign-up/[[...rest]]/page.tsx</code></td>
+              <td><span class="badge badge-good">Good</span></td>
+              <td>Both pass <code>forceRedirectUrl="/"</code></td>
+            </tr>
+            <tr>
+              <td>Auth layout</td>
+              <td><code>app/auth/layout.tsx:1–10</code></td>
+              <td><span class="badge badge-warn">Minor warning</span></td>
+              <td>Unused <code>react</code> import on line 1</td>
+            </tr>
+            <tr>
+              <td>Prisma schema</td>
+              <td><code>prisma/schema.prisma:1–20</code></td>
+              <td><span class="badge badge-good">Good</span></td>
+              <td>Prisma 7 layout; matches <code>migration.sql</code> 1:1</td>
+            </tr>
+            <tr>
+              <td>Prisma config</td>
+              <td><code>prisma.config.ts:1–15</code></td>
+              <td><span class="badge badge-good">Good</span></td>
+              <td>Reads <code>env("DATABASE_URL")</code></td>
+            </tr>
+            <tr>
+              <td>Prisma client</td>
+              <td><code>lib/db.ts:1–23</code></td>
+              <td><span class="badge badge-good">Good</span></td>
+              <td>Singleton <code>PrismaClient</code> with <code>PrismaPg</code> adapter</td>
+            </tr>
+            <tr>
+              <td>Route proxy</td>
+              <td><code>proxy.ts:1–26</code></td>
+              <td><span class="badge badge-warn">Minor warning</span></td>
+              <td>Unused <code>auth</code> import on line 1 (shadowed by callback param)</td>
+            </tr>
+            <tr>
+              <td>Test API route</td>
+              <td><code>app/api/test/route.ts:1–6</code></td>
+              <td><span class="badge badge-info">Cleanup later</span></td>
+              <td>Returns all <code>User</code> rows to any signed-in user</td>
+            </tr>
+            <tr>
+              <td>Environment vars</td>
+              <td><code>.env</code></td>
+              <td><span class="badge badge-bad">Typo</span></td>
+              <td>Fallback redirect vars are missing <code>_REDIRECT</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Auth &amp; Onboarding Flow</h2>
+      <div class="flow-wrap">
+        <svg class="flow-svg" viewBox="0 0 880 185" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Clerk to Neon DB request flow">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 8 5 L 0 9 z" fill="#64748b" />
+            </marker>
+          </defs>
+
+          <!-- Boxes -->
+          <rect x="10" y="34" width="128" height="62" rx="10" fill="var(--surface-muted)" stroke="var(--border)" stroke-width="1.5" />
+          <text x="74" y="61" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="600">Incoming Request</text>
+          <text x="74" y="80" text-anchor="middle" fill="var(--text-muted)" font-size="11">Next.js 16</text>
+
+          <rect x="172" y="34" width="136" height="62" rx="10" fill="var(--info-bg)" stroke="var(--info-border)" stroke-width="1.5" />
+          <text x="240" y="61" text-anchor="middle" fill="var(--info-fg)" font-size="13" font-weight="600">proxy.ts</text>
+          <text x="240" y="80" text-anchor="middle" fill="var(--text-muted)" font-size="11">clerkMiddleware</text>
+
+          <rect x="342" y="10" width="150" height="50" rx="10" fill="var(--surface-muted)" stroke="var(--border)" stroke-width="1.5" />
+          <text x="417" y="33" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">Public auth route?</text>
+          <text x="417" y="49" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">/auth/sign-in · /sign-up</text>
+
+          <rect x="342" y="106" width="150" height="62" rx="10" fill="var(--good-bg)" stroke="var(--good-border)" stroke-width="1.5" />
+          <text x="417" y="133" text-anchor="middle" fill="var(--good-fg)" font-size="12.5" font-weight="600">(root)/layout.tsx</text>
+          <text x="417" y="151" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">auth.protect() + onBoard()</text>
+
+          <rect x="528" y="106" width="140" height="62" rx="10" fill="var(--warn-bg)" stroke="var(--warn-border)" stroke-width="1.5" />
+          <text x="598" y="133" text-anchor="middle" fill="var(--warn-fg)" font-size="12.5" font-weight="600">Clerk API</text>
+          <text x="598" y="151" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">currentUser()</text>
+
+          <rect x="704" y="106" width="160" height="62" rx="10" fill="var(--info-bg)" stroke="var(--info-border)" stroke-width="1.5" />
+          <text x="784" y="133" text-anchor="middle" fill="var(--info-fg)" font-size="12.5" font-weight="600">Neon Postgres</text>
+          <text x="784" y="151" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">prisma.user.upsert()</text>
+
+          <rect x="528" y="10" width="180" height="50" rx="10" fill="var(--surface-muted)" stroke="var(--border)" stroke-width="1.5" />
+          <text x="618" y="33" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">SignIn / SignUp UI</text>
+          <text x="618" y="49" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">forceRedirectUrl="/"</text>
+
+          <!-- Arrows -->
+          <line x1="138" y1="65" x2="168" y2="65" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+          <path d="M 308 55 L 338 35" stroke="#64748b" stroke-width="1.6" fill="none" marker-end="url(#arrow)" />
+          <path d="M 308 75 L 338 135" stroke="#64748b" stroke-width="1.6" fill="none" marker-end="url(#arrow)" />
+          <line x1="492" y1="35" x2="524" y2="35" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+          <text x="508" y="27" text-anchor="middle" fill="var(--text-muted)" font-size="10">Yes</text>
+          <text x="320" y="122" text-anchor="middle" fill="var(--text-muted)" font-size="10">No</text>
+          <line x1="492" y1="137" x2="524" y2="137" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+          <line x1="668" y1="137" x2="700" y2="137" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>1. Onboarding Helper — <code>features/auth/function/onboard.ts</code></h2>
+      <div class="callout callout-info">
+        <strong>Overall:</strong> Your onboarding logic works end to end. Tightening the five details below will make it cleaner, safer, and aligned with your Prisma schema.
+      </div>
+      <ul class="findings">
+        <li><strong>Unnecessary <code>"use server"</code> (line 1):</strong> It is only called from the Server Component <code>app/(root)/layout.tsx:8</code>. Keeping <code>"use server"</code> exposes it as a callable Server Action endpoint. Remove it unless you plan to call <code>onBoard()</code> from a Client Component.</li>
+        <li><strong>Primary email lookup (line 14):</strong> <code>clerkUser.emailAddresses[0]</code> is not guaranteed to be the user's primary email. Prefer:
+          <div class="code-block">
+            <button class="copy-btn" type="button">Copy</button>
+            <pre>const email =
+  clerkUser.primaryEmailAddress?.emailAddress ??
+  clerkUser.emailAddresses[0]?.emailAddress ??
+  null;</pre>
+          </div>
+        </li>
+        <li><strong>Empty strings vs <code>null</code> (lines 22–24, 28–30):</strong> <code>firstName</code>, <code>lastName</code>, and <code>imageUrl</code> are nullable (<code>String?</code>) in Prisma, so <code>?? null</code> matches the schema better than <code>?? ""</code>.</li>
+        <li><strong>Runs on every <code>(root)</code> layout render:</strong> Calling <code>currentUser()</code> and <code>prisma.user.upsert(...)</code> in the layout makes a Clerk API request and a Neon DB write on each fresh render. Totally fine early on; later you can switch to Clerk webhooks or skip the upsert if the user already exists.</li>
+        <li><strong><code>@unique</code> email conflict risk:</strong> Upserting by <code>clerkId</code> will throw a Prisma <code>P2002</code> error if a new <code>clerkId</code> ever arrives with an email already belonging to another row (e.g., recreating a deleted Clerk account with the same email).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>2. Layouts, Pages &amp; Proxy</h2>
+      <ul class="findings">
+        <li><strong><code>app/layout.tsx:37–48</code>:</strong> <code>ClerkProvider</code> wraps <code>QueryProvider</code> and <code>ThemeProvider</code> cleanly.</li>
+        <li><strong><code>app/(root)/layout.tsx:5–12</code>:</strong> <code>await auth.protect()</code> and <code>await onBoard()</code> gate the route group and sync the user before rendering children. (<code>auth.protect()</code> also runs in <code>proxy.ts:11–15</code> as defense-in-depth.)</li>
+        <li><strong><code>app/(root)/page.tsx:1</code>:</strong> Clean page; just remove the unused <code>Image</code> import.</li>
+        <li><strong><code>app/auth/layout.tsx:1</code>:</strong> Remove the unused <code>react</code> import.</li>
+        <li><strong><code>proxy.ts:1</code>:</strong> Follows the Next.js 16 <code>proxy.ts</code> convention properly; remove the unused <code>auth</code> import (it is shadowed by the callback parameter).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>3. Prisma Schema &amp; Database Client</h2>
+      <div class="callout callout-good">
+        <strong>All clear:</strong> Your schema, config, migration, and client singleton are consistent with Prisma 7.
+      </div>
+      <ul class="findings">
+        <li><strong><code>prisma/schema.prisma:1–20</code>:</strong> Uses Prisma 7 conventions (<code>provider = "prisma-client"</code>, custom <code>output = "../lib/generated/prisma"</code>), with the URL configured in <code>prisma.config.ts:12–14</code>.</li>
+        <li><strong><code>prisma/migrations/20261225154439_init/migration.sql:1–19</code>:</strong> Matches <code>schema.prisma</code> 1:1.</li>
+        <li><strong>Nullable unique email:</strong> <code>email String? @unique</code> allows multiple <code>NULL</code> values in Postgres while still enforcing uniqueness on non-null emails.</li>
+        <li><strong><code>lib/db.ts:1–23</code>:</strong> Caches a singleton <code>PrismaClient</code> on <code>globalThis</code> outside production using <code>PrismaPg</code>.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>4. Environment Variables &amp; Security Notes</h2>
+      <div class="callout callout-warn">
+        <strong>Worth fixing soon:</strong> Both items below are masked during early testing, so they are easy to miss later.
+      </div>
+      <h3>Clerk Env Var Typo in <code>.env</code></h3>
+      <p>Confirmed against <code>node_modules/@clerk/nextjs/dist/esm/utils/mergeNextClerkPropsWithEnv.js:38–39</code> (<code>@clerk/nextjs</code> <code>^7.6.4</code>):</p>
+      <div class="code-block">
+        <button class="copy-btn" type="button">Copy</button>
+        <pre># Current (.env) — ignored by @clerk/nextjs v7
+NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_URL
+NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_URL
+
+# Expected by @clerk/nextjs v7
+NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL
+NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL</pre>
+      </div>
+      <p>Your <code>&lt;SignIn&gt;</code> and <code>&lt;SignUp&gt;</code> pages pass <code>forceRedirectUrl="/"</code>, which currently masks the mismatch.</p>
+
+      <h3>Test API Route (<code>app/api/test/route.ts:1–6</code>)</h3>
+      <p>Protected by <code>proxy.ts</code>, but returns every row via <code>prisma.user.findMany()</code> to any signed-in user. Remember to delete it or scope it down to the authenticated user after testing.</p>
+    </div>
+
+    <div class="card">
+      <h2>5. Full-Repo ESLint Snapshot</h2>
+      <div class="two-col">
+        <div class="mini-card">
+          <h4>Errors (2) — unrelated to Clerk/Neon</h4>
+          <ul>
+            <li><code>components/ui/carousel.tsx:98</code> — <code>react-hooks/set-state-in-effect</code></li>
+            <li><code>hooks/use-mobile.ts:14</code> — <code>react-hooks/set-state-in-effect</code></li>
+          </ul>
+        </div>
+        <div class="mini-card">
+          <h4>Warnings (4)</h4>
+          <ul>
+            <li><code>app/(root)/page.tsx:1</code> — unused <code>Image</code></li>
+            <li><code>app/auth/layout.tsx:1</code> — unused <code>react</code></li>
+            <li><code>proxy.ts:1</code> — unused <code>auth</code></li>
+            <li><code>components/providers/query-provider.tsx:6</code> — unused <code>queryClient</code></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Cleanup Checklist</h2>
+      <div class="progress-row">
+        <span id="progressText">0 of 7 completed</span>
+        <button class="reset-btn" id="resetChecklist" type="button">Reset checkboxes</button>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <ul class="checklist" id="checklist">
+        <li><label><input type="checkbox" data-id="use-server" /><span class="check-text">Remove <code>"use server"</code> from <code>features/auth/function/onboard.ts:1</code> (unless called from a Client Component).</span></label></li>
+        <li><label><input type="checkbox" data-id="primary-email" /><span class="check-text">Use <code>clerkUser.primaryEmailAddress?.emailAddress</code> with fallback in <code>onboard.ts:14</code>.</span></label></li>
+        <li><label><input type="checkbox" data-id="null-fields" /><span class="check-text">Change <code>?? ""</code> to <code>?? null</code> for <code>firstName</code>, <code>lastName</code>, and <code>imageUrl</code> in <code>onboard.ts</code>.</span></label></li>
+        <li><label><input type="checkbox" data-id="env-vars" /><span class="check-text">Rename the two <code>*_FALLBACK_URL</code> variables in <code>.env</code> to <code>*_FALLBACK_REDIRECT_URL</code>.</span></label></li>
+        <li><label><input type="checkbox" data-id="unused-imports" /><span class="check-text">Remove unused imports in <code>proxy.ts:1</code>, <code>app/(root)/page.tsx:1</code>, and <code>app/auth/layout.tsx:1</code>.</span></label></li>
+        <li><label><input type="checkbox" data-id="test-route" /><span class="check-text">Remove or scope down <code>app/api/test/route.ts</code> after testing.</span></label></li>
+        <li><label><input type="checkbox" data-id="later-sync" /><span class="check-text">Later: handle Prisma <code>P2002</code> email conflicts and consider Clerk webhooks or skipping redundant upserts.</span></label></li>
+      </ul>
+    </div>
+
+    <footer>
+      Saved at <code>clerk-neon-review.html</code> • Safe to delete once you're done reading (checkbox state is stored locally in your browser).
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const themeBtn = document.getElementById("themeToggle");
+      const savedTheme = localStorage.getItem("review-theme");
+      if (savedTheme === "dark" || savedTheme === "light") {
+        root.setAttribute("data-theme", savedTheme);
+      }
+
+      themeBtn.addEventListener("click", () => {
+        const current = root.getAttribute("data-theme");
+        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const next = current ? (current === "dark" ? "light" : "dark") : (prefersDark ? "light" : "dark");
+        root.setAttribute("data-theme", next);
+        localStorage.setItem("review-theme", next);
+      });
+
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const pre = btn.parentElement.querySelector("pre");
+          if (!pre) return;
+          try {
+            await navigator.clipboard.writeText(pre.textContent);
+            const orig = btn.textContent;
+            btn.textContent = "Copied!";
+            setTimeout(() => (btn.textContent = orig), 1200);
+          } catch {
+            btn.textContent = "Select manually";
+            setTimeout(() => (btn.textContent = "Copy"), 1400);
+          }
+        });
+      });
+
+      const STORAGE_KEY = "clerk-neon-review-checks";
+      const boxes = Array.from(document.querySelectorAll('#checklist input[type="checkbox"]'));
+      const progressText = document.getElementById("progressText");
+      const progressFill = document.getElementById("progressFill");
+      const resetBtn = document.getElementById("resetChecklist");
+
+      function loadState() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
+        catch { return {}; }
+      }
+
+      function saveState(state) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      }
+
+      function updateUI() {
+        const done = boxes.filter((b) => b.checked).length;
+        boxes.forEach((b) => b.closest("li").classList.toggle("checked", b.checked));
+        progressText.textContent = `${done} of ${boxes.length} completed`;
+        progressFill.style.width = `${Math.round((done / boxes.length) * 100)}%`;
+      }
+
+      const initial = loadState();
+      boxes.forEach((box) => {
+        box.checked = Boolean(initial[box.dataset.id]);
+        box.addEventListener("change", () => {
+          const state = loadState();
+          state[box.dataset.id] = box.checked;
+          saveState(state);
+          updateUI();
+        });
+      });
+
+      resetBtn.addEventListener("click", () => {
+        boxes.forEach((box) => (box.checked = false));
+        saveState({});
+        updateUI();
+      });
+
+      updateUI();
+    })();
+  </script>
+</body>
+</html>
